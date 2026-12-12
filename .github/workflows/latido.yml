@@ -1,0 +1,46 @@
+name: Latido (el negocio no puede quedarse callado sin avisar)
+
+# Los 33 días caídos costaron todo un ciclo de ventas porque nadie avisó: el único testigo era el
+# propio contenedor, y un contenedor muerto no escribe en ningún lado. GitHub manda correo al dueño
+# del repo cuando un workflow falla, así que el fallo de esta prueba ES la alerta. Costo: $0.
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # cada 30 min, los 7 días
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Bot vivo
+        run: |
+          set -e
+          # Un redeploy en curso tarda unos segundos en levantar: sin los reintentos la alerta mentiría.
+          for i in 1 2 3; do
+            cuerpo=$(curl -fsS --max-time 25 https://flujolocal-bot-production.up.railway.app/health || true)
+            [ -n "$cuerpo" ] && break
+            echo "intento $i sin respuesta, espero 20 s"; sleep 20
+          done
+          echo "$cuerpo"
+          echo "$cuerpo" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.ok)throw new Error("/health dice ok:false");if(j.mock)throw new Error("el bot está en modo simulado, no contesta clientes");if(!j.canales.includes("flujo-local"))throw new Error("sin canal de WhatsApp montado")})'
+      - name: Webhook sigue verificado por Meta
+        run: |
+          set -e
+          reto=$(head -c 40 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "https://flujolocal-bot-production.up.railway.app/webhook?hub.mode=subscribe&hub.verify_token=token-ajeno&hub.challenge=$reto")
+          # Con token equivocado debe contestar 403. Un 404 aquí significa que el webhook se cayó.
+          if [ "$codigo" != "403" ]; then echo "el webhook contesta $codigo en vez de 403"; exit 1; fi
+      - name: Sitio publicado
+        run: |
+          set -e
+          curl -fsS --max-time 25 https://mrpablunt.github.io/flujolocal/ | grep -q 'Asistente de WhatsApp'
+          curl -fsS --max-time 25 https://mrpablunt.github.io/flujolocal/sitemap.xml | grep -q '<loc>'
+      - name: El pixel responde
+        run: |
+          set -e
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "https://flujolocal-bot-production.up.railway.app/px?p=/index.html&e=i&h=mrpablunt.github.io")
+          [ "$codigo" = "200" ] || { echo "/px contesta $codigo"; exit 1; }

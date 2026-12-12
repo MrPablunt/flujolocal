@@ -1,0 +1,38 @@
+name: Aviso a buscadores (IndexNow)
+
+# Corre desde GitHub, no desde Railway: el contenedor puede dormirse o morir (33 días pasó) y el aviso
+# a los buscadores no puede depender de que el bot esté de pie. Sin secretos: la llave es el archivo
+# <32hex>.txt que ya se sirve publicado y que el buscador usa para validar el dominio.
+on:
+  schedule:
+    - cron: '7 15 * * 1'   # lunes 09:07 hora de la Ciudad de México
+  push:
+    paths:
+      - '**/*.html'
+      - 'sitemap.xml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # modo --cambios necesita la revisión anterior
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: IndexNow
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            node indexnow.js --cambios HEAD^
+          else
+            node indexnow.js
+          fi
