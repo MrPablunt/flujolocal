@@ -42,5 +42,8 @@ jobs:
       - name: El pixel responde
         run: |
           set -e
-          codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "https://flujolocal-bot-production.up.railway.app/px?p=/index.html&e=i&h=mrpablunt.github.io")
+          # /__latido es la página-sonda: /health no basta porque el beacon apunta a /px, y si esa ruta
+          # cambia el embudo se queda ciego sin que nada falle. La sonda está exenta de contarse para que
+          # el monitor no se llene a sí mismo de visitas cada 30 minutos.
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "https://flujolocal-bot-production.up.railway.app/px?p=/__latido&e=i&h=mrpablunt.github.io")
           [ "$codigo" = "200" ] || { echo "/px contesta $codigo"; exit 1; }
