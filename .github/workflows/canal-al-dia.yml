@@ -1,0 +1,31 @@
+name: Canal de publicación al día (que 33 días caídos no vuelvan a ser invisibles)
+
+# El 9-nov murió el contenedor y con él el cron de la rotación; el canal de Facebook dejó de publicar y
+# ningún reporte lo dijo. `/health` ya expone `publicacion_estancada`, así que sólo falta quien lo lea y
+# avise. Va en su propio workflow semanal y no dentro de `latido.yml` (que corre cada 30 min) a propósito:
+# mientras el canal esté caído, una revisión cada media hora son 48 correos al día, y el correo número 10
+# ya nadie lo abre. Una vez por lunes el aviso se mantiene molesto sin volverse ruido, y desaparece el día
+# que vuelva a salir una pieza.
+on:
+  schedule:
+    - cron: '13 15 * * 1'   # lunes 09:13 Ciudad de México
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: El canal publicó en los últimos días
+        run: |
+          set -e
+          cuerpo=$(curl -fsS --max-time 25 https://flujolocal-bot-production.up.railway.app/health)
+          echo "$cuerpo"
+          echo "$cuerpo" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+            const j=JSON.parse(s);
+            if (typeof j.publicacion_estancada !== "boolean") throw new Error("/health no reporta el canal: sin el campo, el silencio vuelve a ser invisible");
+            if (j.publicacion_estancada) throw new Error(`última pieza ${j.ultima_pieza}, ${j.dias_sin_pieza} días sin publicar. Corra: node bot/rotacion.js (o /admin/rotacion) y publique la pieza del día`);
+          })'
