@@ -5,7 +5,9 @@ name: Latido (el negocio no puede quedarse callado sin avisar)
 # del repo cuando un workflow falla, así que el fallo de esta prueba ES la alerta. Costo: $0.
 on:
   schedule:
-    - cron: '*/30 * * * *'   # cada 30 min, los 7 días
+    # */30 cae en :00 y :30, y GitHub dice que en el inicio de hora la cola de schedule es tan pesada
+    # que llega a descartar trabajos. Ir en :11 y :41 deja el mismo ritmo y sale de esa ventana.
+    - cron: '11,41 * * * *'   # cada 30 min, los 7 días
   workflow_dispatch: {}
 
 permissions:
